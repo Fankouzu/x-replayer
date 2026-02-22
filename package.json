@@ -9,7 +9,7 @@
     "test": "bun test",
     "lint": "eslint src/**/*.ts",
     "db:init": "bun src/storage/init.ts",
-    "start": "bun src/index.ts"
+    "start": "bun src/cli/runner.ts"
   },
   "dependencies": {
     "twitter-api-v2": "^1.15.0",

@@ -1,0 +1,58 @@
+name: Twitter Bot
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'  # Every 15 minutes
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry run mode'
+        required: false
+        default: 'true'
+        type: boolean
+
+concurrency:
+  group: twitter-bot
+  cancel-in-progress: true
+
+jobs:
+  run-bot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v1
+        with:
+          bun-version: latest
+      
+      - name: Download previous DB artifact
+        uses: dawidd6/action-download-artifact@v3
+        with:
+          workflow: twitter-bot.yml
+          name: twitter-bot-db
+          path: data
+          if_no_artifact_found: ignore
+      
+      - name: Install dependencies
+        run: bun install
+      
+      - name: Init database
+        run: bun run src/storage/init-db.ts
+      
+      - name: Run bot
+        run: bun src/cli/runner.ts --once --max-replies ${{ secrets.MAX_REPLIES || 10 }} ${{ inputs.dry_run && '--dry-run' || '' }}
+        env:
+          TWITTER_BEARER_TOKEN: ${{ secrets.TWITTER_BEARER_TOKEN }}
+          TWITTER_ACCESS_TOKEN: ${{ secrets.TWITTER_ACCESS_TOKEN }}
+          TWITTER_ACCESS_SECRET: ${{ secrets.TWITTER_ACCESS_SECRET }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+      
+      - name: Upload DB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: twitter-bot-db
+          path: data/twitter-bot.db
+          retention-days: 90
