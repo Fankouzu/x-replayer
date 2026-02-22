@@ -1,0 +1,7 @@
+[install]
+# Use the bun lockfile
+lockfile = true
+
+[run]
+# Enable hot reloading by default
+hot = true
