@@ -7,12 +7,21 @@ export class TwitterSearch {
   
   buildSearchQuery(): string {
     const { keywords, hashtags } = this.config.search;
-    const kw = keywords.join(' OR ');
-    const ht = hashtags.join(' OR ');
-    return `(${kw}) (${ht}) -is:retweet -is:reply`;
+    // Use OR between keywords and hashtags - don't require both
+    const allTerms = [...keywords, ...hashtags];
+    return `(${allTerms.join(' OR ')}) -is:retweet -is:reply lang:en`;
   }
   
   async searchHotTweets(maxResults = 50): Promise<Tweet[]> {
     return this.client.searchTweets(this.buildSearchQuery(), { maxResults, sortOrder: 'relevancy' });
+  }
+
+  buildDynamicQuery(keywords: string[]): string {
+    const keywordQuery = keywords.slice(0, 8).map(k => `"${k}"`).join(' OR ');
+    return `(${keywordQuery}) -is:retweet -is:reply lang:en`;
+  }
+
+  async searchWithKeywords(keywords: string[], maxResults = 50): Promise<Tweet[]> {
+    return this.client.searchTweets(this.buildDynamicQuery(keywords), { maxResults, sortOrder: 'relevancy' });
   }
 }

@@ -9,6 +9,9 @@ import { ContentSafetyChecker } from '../safety/content-checker';
 import { DedupManager } from '../storage/dedup-manager';
 import type { Config } from '../config/schema';
 import { logger } from '../utils/logger';
+import { TrendsClient } from '../twitter/trends-client';
+import { TrendsCache } from '../utils/trends-cache';
+import { KeywordGenerator } from '../search/keyword-generator';
 
 export interface RunResult {
   runId: string;
@@ -26,6 +29,9 @@ export class Orchestrator {
   private publisher: ReplyPublisher;
   private safety: ContentSafetyChecker;
   private dedup: DedupManager;
+  private trendsClient: TrendsClient;
+  private trendsCache: TrendsCache;
+  private keywordGenerator: KeywordGenerator;
 
   constructor(
     private twitterClient: TwitterClient,
@@ -39,6 +45,9 @@ export class Orchestrator {
     this.publisher = new ReplyPublisher(twitterClient, db, config);
     this.safety = new ContentSafetyChecker();
     this.dedup = new DedupManager(db, config);
+    this.trendsClient = new TrendsClient();
+    this.trendsCache = new TrendsCache();
+    this.keywordGenerator = new KeywordGenerator(llmClient);
   }
 
   async run(maxReplies?: number): Promise<RunResult> {
@@ -48,9 +57,44 @@ export class Orchestrator {
     
     logger.info('Starting run', { runId, maxReplies: limit });
 
-    // 1. Search
-    const tweets = await this.search.searchHotTweets(100);
-    logger.info('Search complete', { count: tweets.length });
+    // 1. Get trends (with caching)
+    let keywords: string[];
+    const cacheData = await this.trendsCache.get();
+
+    if (cacheData && !this.trendsCache.isExpired(cacheData)) {
+      logger.info('Using cached trends', { age: Math.round((Date.now() - cacheData.timestamp) / 60000) + 'min' });
+      keywords = cacheData.keywords;
+    } else {
+      logger.info('Fetching fresh trends', { cost: '$0.01' });
+      const trends = await this.trendsClient.getTrends(1); // WOEID 1 = Worldwide
+      keywords = await this.keywordGenerator.generate(trends);
+      await this.trendsCache.set({ timestamp: Date.now(), trends, keywords });
+      logger.info('Trends cached', { keywordCount: keywords.length });
+    }
+
+    // Fallback to static keywords if empty
+    if (keywords.length === 0) {
+      keywords = [...this.config.search.keywords, ...this.config.search.hashtags];
+      logger.warn('Using fallback static keywords', { keywords });
+    }
+
+    // 2. Search with dynamic keywords
+    const tweets = await this.search.searchWithKeywords(keywords, 100);
+    logger.info('Search complete', { count: tweets.length, keywordCount: keywords.length });
+    
+    // Debug: Log engagement distribution
+    if (tweets.length > 0) {
+      const likesDist = tweets.map(t => t.public_metrics.like_count).sort((a, b) => b - a);
+      const topLikes = likesDist.slice(0, 10);
+      const avgLikes = Math.round(likesDist.reduce((a, b) => a + b, 0) / likesDist.length);
+      logger.info('Search engagement stats', { 
+        top10Likes: topLikes, 
+        avgLikes,
+        with10Plus: likesDist.filter(l => l >= 10).length,
+        with5Plus: likesDist.filter(l => l >= 5).length,
+        with1Plus: likesDist.filter(l => l >= 1).length
+      });
+    }
 
     // 2. Filter + Dedup
     const { passed: filtered } = await this.filter.filterBatch(tweets, async (id) => {
