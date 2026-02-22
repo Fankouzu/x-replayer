@@ -1,11 +1,18 @@
 import { z } from 'zod';
 
 export const configSchema = z.object({
-  // Twitter credentials
+  // Twitter credentials - 名称对应 Twitter 开发者后台
   twitter: z.object({
+    // Bearer Token - 用于搜索/读取操作
     bearerToken: z.string().min(1, 'TWITTER_BEARER_TOKEN is required'),
+    // OAuth 1.0a - 用于发推
+    consumerKey: z.string().optional(),
+    consumerSecret: z.string().optional(),
     accessToken: z.string().optional(),
-    accessSecret: z.string().optional(),
+    accessTokenSecret: z.string().optional(),
+    // OAuth 2.0 - 可选
+    clientId: z.string().optional(),
+    clientSecret: z.string().optional(),
   }),
   
   // LLM configuration

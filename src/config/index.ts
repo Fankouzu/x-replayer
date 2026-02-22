@@ -28,11 +28,19 @@ function isObject(item: any): boolean {
 
 export function loadConfig(): Config {
   // 1. Load from environment variables
+  // 环境变量名称对应 Twitter 开发者后台的密钥名称
   const envConfig = {
     twitter: {
+      // Bearer Token - 搜索/读取操作必需
       bearerToken: process.env.TWITTER_BEARER_TOKEN,
-      accessToken: process.env.TWITTER_ACCESS_TOKEN,
-      accessSecret: process.env.TWITTER_ACCESS_SECRET,
+      // OAuth 1.0a - 发推操作需要
+      consumerKey: process.env.CONSUMER_KEY,
+      consumerSecret: process.env.CONSUMER_SECRET,
+      accessToken: process.env.ACCESS_TOKEN,
+      accessTokenSecret: process.env.ACCESS_TOKEN_SECRET,
+      // OAuth 2.0 - 可选
+      clientId: process.env.CLIENT_ID,
+      clientSecret: process.env.CLIENT_SECRET,
     },
     llm: {
       apiKey: process.env.LLM_API_KEY,

@@ -43,27 +43,52 @@ bun src/cli/runner.ts --dry-run --once --max-replies 5
 
 ## Environment Variables
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `TWITTER_BEARER_TOKEN` | ✅ Yes | - | Twitter API Bearer Token (search/read) |
-| `TWITTER_ACCESS_TOKEN` | For posting | - | OAuth 1.0a access token |
-| `TWITTER_ACCESS_SECRET` | For posting | - | OAuth 1.0a access secret |
-| `TWITTER_APP_KEY` | For posting | - | Twitter app key (consumer key) |
-| `TWITTER_APP_SECRET` | For posting | - | Twitter app secret (consumer secret) |
-| `LLM_API_KEY` | ✅ Yes | - | LLM API key |
-| `LLM_BASE_URL` | No | `https://api.openai.com/v1` | Custom LLM API base URL |
-| `LLM_MODEL` | No | `gpt-4o-mini` | Model name |
-| `DATABASE_PATH` | No | `./data/twitter-bot.db` | SQLite database path |
-| `MAX_REPLIES_PER_RUN` | No | `10` | Max replies per execution |
-| `MAX_REPLIES_PER_DAY` | No | `50` | Daily reply limit |
-| `DEDUP_WINDOW_DAYS` | No | `7` | Deduplication window in days |
-| `DRY_RUN` | No | `false` | Set to `true` for dry-run mode |
-| `SEARCH_KEYWORDS` | No | `AI,Web3,crypto,blockchain` | Comma-separated keywords |
-| `SEARCH_HASHTAGS` | No | `#AI,#Web3,#crypto` | Comma-separated hashtags |
-| `SEARCH_MIN_LIKES` | No | `10` | Minimum likes threshold |
-| `SEARCH_MIN_RETWEETS` | No | `5` | Minimum retweets threshold |
-| `SEARCH_MIN_FOLLOWERS` | No | `1000` | Minimum followers threshold |
-| `LOG_LEVEL` | No | `info` | Log level: debug, info, warn, error |
+### Twitter API 密钥
+
+| 变量名 | 必需 | 默认值 | 描述 |
+|--------|------|--------|------|
+| `TWITTER_BEARER_TOKEN` | ✅ 是 | - | Bearer Token (搜索/读取操作必需) |
+| `CONSUMER_KEY` | 发推需要 | - | Consumer Key (开发者后台 → Consumer Keys) |
+| `CONSUMER_SECRET` | 发推需要 | - | Consumer Secret (开发者后台 → Consumer Keys) |
+| `ACCESS_TOKEN` | 发推需要 | - | Access Token (开发者后台 → Authentication Tokens) |
+| `ACCESS_TOKEN_SECRET` | 发推需要 | - | Access Token Secret (开发者后台 → Authentication Tokens) |
+| `CLIENT_ID` | 否 | - | OAuth 2.0 Client ID (可选) |
+| `CLIENT_SECRET` | 否 | - | OAuth 2.0 Client Secret (可选) |
+
+### LLM 配置
+
+| 变量名 | 必需 | 默认值 | 描述 |
+|--------|------|--------|------|
+| `LLM_API_KEY` | ✅ 是 | - | LLM API 密钥 |
+| `LLM_BASE_URL` | 否 | `https://api.openai.com/v1` | 自定义 LLM API URL |
+| `LLM_MODEL` | 否 | `gpt-4o-mini` | 模型名称 |
+| `LLM_TIMEOUT` | 否 | `30000` | 请求超时 (毫秒) |
+
+### Bot 行为配置
+
+| 变量名 | 必需 | 默认值 | 描述 |
+|--------|------|--------|------|
+| `DATABASE_PATH` | 否 | `./data/twitter-bot.db` | SQLite 数据库路径 |
+| `MAX_REPLIES_PER_RUN` | 否 | `10` | 每次运行最大回复数 |
+| `MAX_REPLIES_PER_DAY` | 否 | `50` | 每日最大回复数 |
+| `DEDUP_WINDOW_DAYS` | 否 | `7` | 去重窗口天数 |
+| `DRY_RUN` | 否 | `false` | 设为 `true` 启用模拟模式 |
+
+### 搜索配置
+
+| 变量名 | 必需 | 默认值 | 描述 |
+|--------|------|--------|------|
+| `SEARCH_KEYWORDS` | 否 | `AI,Web3,crypto,blockchain` | 逗号分隔的关键词 |
+| `SEARCH_HASHTAGS` | 否 | `#AI,#Web3,#crypto` | 逗号分隔的标签 |
+| `SEARCH_MIN_LIKES` | 否 | `10` | 最小点赞数阈值 |
+| `SEARCH_MIN_RETWEETS` | 否 | `5` | 最小转推数阈值 |
+| `SEARCH_MIN_FOLLOWERS` | 否 | `1000` | 最小粉丝数阈值 |
+
+### 日志配置
+
+| 变量名 | 必需 | 默认值 | 描述 |
+|--------|------|--------|------|
+| `LOG_LEVEL` | 否 | `info` | 日志级别: debug, info, warn, error |
 
 ## Usage
 
@@ -90,32 +115,43 @@ DRY_RUN=true bun src/cli/runner.ts --once
 
 ## GitHub Actions Setup
 
-### 1. Configure Repository Secrets
+### 1. 在 Twitter 开发者后台获取密钥
 
-Go to your repository → Settings → Secrets and variables → Actions → New repository secret
+1. 访问 https://developer.twitter.com/en/portal/dashboard
+2. 选择你的项目和应用
+3. 在 **Keys and tokens** 页面获取:
+   - **Consumer Keys** → Consumer Key, Consumer Secret
+   - **Authentication Tokens** → Access Token, Access Token Secret
+   - **Bearer Token**
 
-| Secret Name | Description |
-|-------------|-------------|
-| `TWITTER_BEARER_TOKEN` | Twitter API Bearer Token |
-| `TWITTER_ACCESS_TOKEN` | OAuth 1.0a access token |
-| `TWITTER_ACCESS_SECRET` | OAuth 1.0a access secret |
-| `LLM_API_KEY` | LLM API key |
-| `LLM_BASE_URL` | (Optional) Custom LLM API URL |
+### 2. 配置 GitHub Repository Secrets
 
-### 2. Enable GitHub Actions
+进入你的仓库 → Settings → Secrets and variables → Actions → New repository secret
 
-The workflow file is already created at `.github/workflows/twitter-bot.yml`. It will:
-- Run every 15 minutes (cron: `*/15 * * * *`)
-- Download previous SQLite database from artifacts
-- Execute the bot
-- Upload updated database to artifacts (90-day retention)
+| Secret 名称 | 描述 |
+|-------------|------|
+| `TWITTER_BEARER_TOKEN` | Twitter Bearer Token |
+| `CONSUMER_KEY` | Twitter Consumer Key |
+| `CONSUMER_SECRET` | Twitter Consumer Secret |
+| `ACCESS_TOKEN` | Twitter Access Token |
+| `ACCESS_TOKEN_SECRET` | Twitter Access Token Secret |
+| `LLM_API_KEY` | LLM API 密钥 |
+| `LLM_BASE_URL` | (可选) 自定义 LLM API URL |
 
-### 3. Manual Trigger
+### 3. 启用 GitHub Actions
 
-You can also manually trigger the workflow from the Actions tab:
-1. Go to Actions → Twitter Bot
-2. Click "Run workflow"
-3. Select `dry_run` checkbox if needed
+工作流文件已创建在 `.github/workflows/twitter-bot.yml`。它会：
+- 每 15 分钟运行一次 (cron: `*/15 * * * *`)
+- 从 artifacts 下载之前的 SQLite 数据库
+- 执行 bot
+- 上传更新后的数据库到 artifacts (90天保留)
+
+### 4. 手动触发
+
+你也可以从 Actions 标签页手动触发工作流：
+1. 进入 Actions → Twitter Bot
+2. 点击 "Run workflow"
+3. 根据需要选择 `dry_run` 复选框
 
 ## Architecture
 

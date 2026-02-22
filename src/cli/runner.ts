@@ -16,11 +16,18 @@ async function main() {
   if (dryRun) config.bot.dryRun = true;
   
   const db = new Database(config.database.path);
+  
+  // 使用新的配置结构
   const twitter = new TwitterClient({
     bearerToken: config.twitter.bearerToken,
+    consumerKey: config.twitter.consumerKey,
+    consumerSecret: config.twitter.consumerSecret,
     accessToken: config.twitter.accessToken,
-    accessSecret: config.twitter.accessSecret,
+    accessTokenSecret: config.twitter.accessTokenSecret,
+    clientId: config.twitter.clientId,
+    clientSecret: config.twitter.clientSecret,
   });
+  
   const llm = new LLMClient(config.llm);
   const orchestrator = new Orchestrator(twitter, llm, db, config);
   

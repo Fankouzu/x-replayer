@@ -2,25 +2,38 @@ import { TwitterApi } from 'twitter-api-v2';
 import type { UserV2 } from 'twitter-api-v2';
 import type { Tweet, TwitterUser, SearchOptions, ReplyResult } from './types';
 
+export interface TwitterClientConfig {
+  bearerToken: string;
+  // OAuth 1.0a (发推需要)
+  consumerKey?: string;
+  consumerSecret?: string;
+  accessToken?: string;
+  accessTokenSecret?: string;
+  // OAuth 2.0 (可选)
+  clientId?: string;
+  clientSecret?: string;
+}
+
 export class TwitterClient {
   private client: TwitterApi;
   private readOnlyClient: TwitterApi;
 
-  constructor(config: { bearerToken: string; accessToken?: string; accessSecret?: string; appKey?: string; appSecret?: string }) {
+  constructor(config: TwitterClientConfig) {
     // For write access (OAuth 1.0a)
-    if (config.accessToken && config.accessSecret && config.appKey && config.appSecret) {
+    // 需要完整的 OAuth 1.0a 凭证: Consumer Key, Consumer Secret, Access Token, Access Token Secret
+    if (config.consumerKey && config.consumerSecret && config.accessToken && config.accessTokenSecret) {
       this.client = new TwitterApi({
-        appKey: config.appKey,
-        appSecret: config.appSecret,
+        appKey: config.consumerKey,
+        appSecret: config.consumerSecret,
         accessToken: config.accessToken,
-        accessSecret: config.accessSecret,
+        accessSecret: config.accessTokenSecret,
       });
     } else {
-      // Fallback or read-only if write creds missing
+      // Fallback to read-only if write creds missing
       this.client = new TwitterApi(config.bearerToken);
     }
     
-    // Always have a read-only client for search if bearer token is provided
+    // Always have a read-only client for search
     this.readOnlyClient = new TwitterApi(config.bearerToken);
   }
 
