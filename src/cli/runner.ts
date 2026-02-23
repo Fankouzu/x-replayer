@@ -13,10 +13,17 @@ const maxReplies = maxRepliesIdx >= 0 ? parseInt(args[maxRepliesIdx + 1]) : unde
 
 async function main() {
   const config = loadConfig();
+  const envDryRun = process.env.DRY_RUN;
   if (dryRun) config.bot.dryRun = true;
-  
+
+  logger.info('Execution mode', {
+    dryRun: config.bot.dryRun,
+    source: dryRun ? 'cli_flag' : envDryRun !== undefined ? 'env_or_config' : 'default',
+    envDryRun,
+  });
+
   const db = new Database(config.database.path);
-  
+
   // 使用新的配置结构
   const twitter = new TwitterClient({
     bearerToken: config.twitter.bearerToken,
@@ -27,15 +34,18 @@ async function main() {
     clientId: config.twitter.clientId,
     clientSecret: config.twitter.clientSecret,
   });
-  
+
   const llm = new LLMClient(config.llm);
   const orchestrator = new Orchestrator(twitter, llm, db, config);
-  
+
   const result = await orchestrator.run(maxReplies);
   console.log(JSON.stringify(result, null, 2));
-  
+
   db.close();
   process.exit(0);
 }
 
-main().catch(e => { logger.error('Fatal', { error: e.message }); process.exit(1); });
+main().catch((e) => {
+  logger.error('Fatal', { error: e.message });
+  process.exit(1);
+});

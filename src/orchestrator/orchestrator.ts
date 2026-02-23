@@ -19,6 +19,7 @@ export interface RunResult {
   filtered: number;
   generated: number;
   published: number;
+  simulated: number;
   skipped: { reason: string; count: number }[];
 }
 
@@ -37,7 +38,7 @@ export class Orchestrator {
     private twitterClient: TwitterClient,
     llmClient: LLMClient,
     db: Database,
-    private config: Config
+    private config: Config,
   ) {
     this.search = new TwitterSearch(twitterClient, config);
     this.filter = new TweetFilter(config);
@@ -54,7 +55,7 @@ export class Orchestrator {
     const runId = `run-${Date.now()}`;
     const limit = maxReplies ?? this.config.bot.maxRepliesPerRun;
     const skipped: Map<string, number> = new Map();
-    
+
     logger.info('Starting run', { runId, maxReplies: limit });
 
     // 1. Get trends (with caching)
@@ -62,7 +63,9 @@ export class Orchestrator {
     const cacheData = await this.trendsCache.get();
 
     if (cacheData && !this.trendsCache.isExpired(cacheData)) {
-      logger.info('Using cached trends', { age: Math.round((Date.now() - cacheData.timestamp) / 60000) + 'min' });
+      logger.info('Using cached trends', {
+        age: Math.round((Date.now() - cacheData.timestamp) / 60000) + 'min',
+      });
       keywords = cacheData.keywords;
     } else {
       logger.info('Fetching fresh trends', { cost: '$0.01' });
@@ -81,58 +84,76 @@ export class Orchestrator {
     // 2. Search with dynamic keywords
     const tweets = await this.search.searchWithKeywords(keywords, 100);
     logger.info('Search complete', { count: tweets.length, keywordCount: keywords.length });
-    
+
     // Debug: Log engagement distribution
     if (tweets.length > 0) {
-      const likesDist = tweets.map(t => t.public_metrics.like_count).sort((a, b) => b - a);
+      const likesDist = tweets.map((t) => t.public_metrics.like_count).sort((a, b) => b - a);
       const topLikes = likesDist.slice(0, 10);
       const avgLikes = Math.round(likesDist.reduce((a, b) => a + b, 0) / likesDist.length);
-      logger.info('Search engagement stats', { 
-        top10Likes: topLikes, 
+      logger.info('Search engagement stats', {
+        top10Likes: topLikes,
         avgLikes,
-        with10Plus: likesDist.filter(l => l >= 10).length,
-        with5Plus: likesDist.filter(l => l >= 5).length,
-        with1Plus: likesDist.filter(l => l >= 1).length
+        with10Plus: likesDist.filter((l) => l >= 10).length,
+        with5Plus: likesDist.filter((l) => l >= 5).length,
+        with1Plus: likesDist.filter((l) => l >= 1).length,
       });
     }
 
     // 2. Filter + Dedup
     const { passed: filtered } = await this.filter.filterBatch(tweets, async (id) => {
-      try { return await this.twitterClient.getUser(id); } catch { return undefined; }
+      try {
+        return await this.twitterClient.getUser(id);
+      } catch {
+        return undefined;
+      }
     });
-    
-    const candidates = filtered.filter(t => !this.dedup.isInWindow(t.author_id));
+
+    const candidates = filtered.filter((t) => !this.dedup.isInWindow(t.author_id));
     logger.info('Filter complete', { passed: candidates.length, filtered: filtered.length });
 
     // 3-6. Generate → Safety → Publish loop
+    let generated = 0;
     let published = 0;
+    let simulated = 0;
     for (const tweet of candidates) {
-      if (published >= limit) break;
-      
+      if (published + simulated >= limit) break;
+
       const safety = this.safety.checkTweet(tweet);
-      if (!safety.safe) { skipped.set(safety.reason!, (skipped.get(safety.reason!) ?? 0) + 1); continue; }
-      
+      if (!safety.safe) {
+        skipped.set(safety.reason!, (skipped.get(safety.reason!) ?? 0) + 1);
+        continue;
+      }
+
       const { content, strategy } = await this.generator.generate(tweet);
       const replySafety = this.safety.checkReply(content);
-      if (!replySafety.safe) { skipped.set(replySafety.reason!, (skipped.get(replySafety.reason!) ?? 0) + 1); continue; }
-      
+      if (!replySafety.safe) {
+        skipped.set(replySafety.reason!, (skipped.get(replySafety.reason!) ?? 0) + 1);
+        continue;
+      }
+      generated++;
+
       const result = await this.publisher.publish(tweet, content, strategy);
       if (result.success) {
         this.dedup.markAuthorReplied(tweet.author_id);
-        published++;
+        if (result.simulated) {
+          simulated++;
+        } else {
+          published++;
+        }
       } else if (result.skipped) {
         skipped.set(result.reason!, (skipped.get(result.reason!) ?? 0) + 1);
       }
     }
 
-    logger.info('Run complete', { runId, published });
+    logger.info('Run complete', { runId, generated, published, simulated });
     return {
       runId,
       searched: tweets.length,
       filtered: candidates.length,
-      generated: published,
+      generated,
       published,
-      skipped: Array.from(skipped.entries()).map(([reason, count]) => ({ reason, count }))
+      simulated,
+      skipped: Array.from(skipped.entries()).map(([reason, count]) => ({ reason, count })),
     };
   }
 }
